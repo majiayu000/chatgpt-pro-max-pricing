@@ -138,7 +138,12 @@ function viewURL(){
  for(const [key,value] of Object.entries(values))if(value)url.searchParams.set(key,value);
  url.hash='prices';return url;
 }
-function syncViewURL(){if(location.protocol!=='file:')history.replaceState(null,'',viewURL());}
+function syncViewURL(){
+ if(location.protocol==='file:')return;
+ const url=viewURL();
+ history.replaceState(null,'',url);
+ activateNav(url.hash);
+}
 function getFiltered(){
  const q=$('search').value.trim().toLocaleLowerCase(),currency=$('currency').value,method=$('method').value;
  return records.filter(r=>(!q||[r.name,r.nameEn,r.code,r.currency,DATA.currencyNames[r.currency]].some(s=>s.toLocaleLowerCase().includes(q)))&&(!currency||r.currency===currency)&&(!method||r.method===method)&&(state.view==='all'||(state.view==='missing'?r.cny===null:r.cny!==null))).sort((a,b)=>{
@@ -183,7 +188,6 @@ $('compare-clear').addEventListener('click',()=>{state.compare=[];render();});
 $('share').addEventListener('click',()=>{$('share-url').value=viewURL().href;shareDialog.showModal();});
 $('close-share').addEventListener('click',()=>shareDialog.close());
 $('copy-share').addEventListener('click',async()=>{try{await navigator.clipboard.writeText($('share-url').value);toast('分享链接已复制');shareDialog.close();}catch{$('share-url').focus();$('share-url').select();toast('无法自动复制，请手动复制已选中的链接');}});
-window.addEventListener('popstate',()=>{readViewFromURL();render();});
 function showDetail(code){
  const r=byCode.get(code);if(!r)return;const p=displayedPrice(r);$('detail-title').textContent=r.name;$('detail-subtitle').textContent=r.nameEn+' / '+r.code+' / '+r.currency;
  const pairs=[['当前显示口径',p.label],['税前价依据',methodLabels[r.method]],['原币税前月费',r.net===null?'未提供':money(r.net,r.precision)+' '+r.currency],['接口原价',money(r.original,r.precision)+' '+r.currency+'（'+(r.originalTax==='inclusive'?'含税':'未含税')+'）'],['接口税率',r.taxRate===null?'未提供':r.taxRate+'%'],['参考汇率','1 '+r.currency+' ≈ '+money(r.fx,8)+' CNY'],['定价启用开关',r.gate?'有，账号是否启用未验证':'配置中未设置']];
@@ -204,7 +208,14 @@ $('export').addEventListener('click',()=>{
 });
 const navItems=[...document.querySelectorAll('.nav a')];function activateNav(href){navItems.forEach(a=>a.classList.toggle('active',a.getAttribute('href')===href));}document.querySelectorAll('a[href="#prices"],a[href="#storage"],a[href="#methodology"]').forEach(a=>a.addEventListener('click',()=>activateNav(a.getAttribute('href'))));
 document.addEventListener('keydown',e=>{if(dialog.open||e.altKey||e.ctrlKey||e.metaKey||e.target.closest('input,select,textarea,[contenteditable]'))return;if(['1','2','3'].includes(e.key)){e.preventDefault();const section={'1':'prices','2':'storage','3':'methodology'}[e.key];activateNav('#'+section);document.getElementById(section).scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});}});
-readViewFromURL();render(!document.getElementById(location.hash.slice(1)));
+function restoreView(syncURL){
+ readViewFromURL();render(syncURL);
+ const hash=location.hash;
+ activateNav(navItems.some(a=>a.getAttribute('href')===hash)?hash:'#prices');
+}
+// Restoring a history entry must not rewrite its query or section.
+window.addEventListener('popstate',()=>restoreView(false));
+restoreView(!document.getElementById(location.hash.slice(1)));
 
 </script>
 </body>
