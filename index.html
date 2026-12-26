@@ -138,7 +138,12 @@ function viewURL(){
  for(const [key,value] of Object.entries(values))if(value)url.searchParams.set(key,value);
  url.hash='prices';return url;
 }
-function syncViewURL(){if(location.protocol!=='file:')history.replaceState(null,'',viewURL());}
+function syncViewURL(){
+ if(location.protocol==='file:')return;
+ const url=viewURL();
+ history.replaceState(null,'',url);
+ activateNav(url.hash);
+}
 function getFiltered(){
  const q=$('search').value.trim().toLocaleLowerCase(),currency=$('currency').value,method=$('method').value;
  return records.filter(r=>(!q||[r.name,r.nameEn,r.code,r.currency,DATA.currencyNames[r.currency]].some(s=>s.toLocaleLowerCase().includes(q)))&&(!currency||r.currency===currency)&&(!method||r.method===method)&&(state.view==='all'||(state.view==='missing'?r.cny===null:r.cny!==null))).sort((a,b)=>{

@@ -10,10 +10,11 @@ function makePage(path) {
   let location = new URL(path, 'https://example.invalid');
   const replacements = [], listeners = new Map();
   function element() {
-    const classes = new Set();
+    const classes = new Set(), handlers = new Map();
     return {
       value: '', textContent: '', options: [], style: {},
-      addEventListener() {}, setAttribute() {},
+      addEventListener(name, callback) { handlers.set(name, callback); },
+      dispatch(name) { handlers.get(name)(); }, setAttribute() {},
       append(child) { this.options.push(child); },
       classList: {
         toggle(name, active) { if (active) classes.add(name); else classes.delete(name); },
@@ -79,4 +80,19 @@ test('a new unanchored visit retains the existing URL normalization', () => {
   assert.equal(page.location().hash, '#prices');
   assert.equal(page.location().searchParams.get('q'), 'Baseline');
   assert.equal(page.replacements.length, 1);
+});
+
+test('filtering after a section link or history restore highlights prices', () => {
+  const page = makePage('/?lang=en#storage');
+  for (const hash of ['#storage', '#methodology']) {
+    if (hash === '#methodology') page.restore('/?lang=en' + hash);
+    assert.deepEqual(page.active(), [hash]);
+    const search = page.ids.get('search');
+    search.value = 'Baseline';
+    search.dispatch('input');
+    assert.equal(page.location().hash, '#prices');
+    assert.equal(page.location().searchParams.get('lang'), 'en');
+    assert.equal(page.location().searchParams.get('q'), 'Baseline');
+    assert.deepEqual(page.active(), ['#prices']);
+  }
 });
