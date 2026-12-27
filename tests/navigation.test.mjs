@@ -12,7 +12,7 @@ function makePage(path) {
   function element() {
     const classes = new Set(), handlers = new Map();
     return {
-      value: '', textContent: '', options: [], style: {},
+      value: '', textContent: '', options: [], style: {}, showModal() { this.open = true; },
       addEventListener(name, callback) { handlers.set(name, callback); },
       dispatch(name) { handlers.get(name)(); }, setAttribute() {},
       append(child) { this.options.push(child); },
@@ -33,9 +33,11 @@ function makePage(path) {
     link.classList.toggle('active', /class="active"/.test(first + last));
     return link;
   });
+  const canonical = html.match(/<link rel="canonical" href="([^"]+)"/)[1];
   const context = {
     document: {
       getElementById: id => ids.get(id) || null, createElement: element, addEventListener() {},
+      querySelector: selector => selector === 'link[rel="canonical"]' ? { href: canonical } : null,
       querySelectorAll: selector => selector === '.nav a' ? nav : [],
     },
     window: { addEventListener: (name, callback) => listeners.set(name, callback) },
@@ -94,5 +96,26 @@ test('filtering after a section link or history restore highlights prices', () =
     assert.equal(page.location().searchParams.get('lang'), 'en');
     assert.equal(page.location().searchParams.get('q'), 'Baseline');
     assert.deepEqual(page.active(), ['#prices']);
+  }
+});
+
+test('sharing a local preview uses the published snapshot and keeps the selected view', () => {
+  for (const base of ['file:///example/snapshot/index.html', 'http://localhost:8877/index.html']) {
+    const query = '?q=Baseline&currency=USD&tax=original&sort=desc&compare=US&preview=only-here';
+    const page = makePage(base + query + '#storage');
+    const { ids } = page;
+    ids.get('share').dispatch('click');
+    assert.equal(ids.get('share-dialog').open, true);
+    const link = new URL(ids.get('share-url').value);
+    assert.equal(link.origin + link.pathname, 'https://majiayu000.github.io/chatgpt-pro-max-pricing/');
+    assert.equal(link.hash, '#prices');
+    assert.deepEqual(Object.fromEntries(link.searchParams), {
+      q: 'Baseline', currency: 'USD', sort: 'desc', tax: 'original', compare: 'US',
+    });
+    assert.equal(page.location().href, base + query + '#storage');
+    assert.equal(page.replacements.length, 0);
+    const restored = makePage(link.href);
+    assert.equal(restored.ids.get('result-count').textContent, '1 个结果');
+    assert.equal(restored.ids.get('compare-title').textContent, '地区对比 · 1 / 4');
   }
 });

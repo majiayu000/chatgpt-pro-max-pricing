@@ -132,8 +132,8 @@ function readViewFromURL(){
  const page=Number(params.get('page'));state.page=Number.isSafeInteger(page)&&page>0?page:1;
  state.compare=[...new Set((params.get('compare')||'').toUpperCase().split(','))].filter(code=>byCode.has(code)).slice(0,4);
 }
-function viewURL(){
- const url=new URL(location.href);for(const key of viewKeys)url.searchParams.delete(key);url.searchParams.delete('v');
+function viewURL(base=location.href){
+ const url=new URL(base);for(const key of viewKeys)url.searchParams.delete(key);url.searchParams.delete('v');
  const values={q:$('search').value.trim(),currency:$('currency').value,method:$('method').value,sort:$('sort').value==='asc'?'':$('sort').value,tax:state.tax==='net'?'':state.tax,view:state.view==='all'?'':state.view,page:state.page===1?'':String(state.page),compare:state.compare.join(',')};
  for(const [key,value] of Object.entries(values))if(value)url.searchParams.set(key,value);
  url.hash='prices';return url;
@@ -185,7 +185,11 @@ $('prev').addEventListener('click',()=>changePage(-1));$('next').addEventListene
 $('rows').addEventListener('click',e=>{const button=e.target.closest('[data-compare]');if(!button)return;const code=button.dataset.compare;if(state.compare.includes(code))state.compare=state.compare.filter(c=>c!==code);else if(state.compare.length<4)state.compare.push(code);render();});
 $('compare-grid').addEventListener('click',e=>{const button=e.target.closest('[data-remove]');if(!button)return;state.compare=state.compare.filter(c=>c!==button.dataset.remove);render();});
 $('compare-clear').addEventListener('click',()=>{state.compare=[];render();});
-$('share').addEventListener('click',()=>{$('share-url').value=viewURL().href;shareDialog.showModal();});
+$('share').addEventListener('click',()=>{
+ const published=document.querySelector('link[rel="canonical"]').href;
+ $('share-url').value=viewURL(published).href;
+ shareDialog.showModal();
+});
 $('close-share').addEventListener('click',()=>shareDialog.close());
 $('copy-share').addEventListener('click',async()=>{try{await navigator.clipboard.writeText($('share-url').value);toast('分享链接已复制');shareDialog.close();}catch{$('share-url').focus();$('share-url').select();toast('无法自动复制，请手动复制已选中的链接');}});
 function showDetail(code){
