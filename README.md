@@ -36,7 +36,7 @@ https://chatgpt.com/backend-anon/checkout_pricing_config/configs/US
 直接打开 `index.html`，或运行：
 
 ```sh
-python3 -m http.server 8877
+python3 -m http.server --bind 127.0.0.1 8877
 ```
 
 页面数据、样式和交互脚本已内嵌。Geist、Geist Mono 和 Noto Sans SC 字体通过 Google Fonts 非阻塞加载；加载较慢或不可用时使用现有本地字体回退。
