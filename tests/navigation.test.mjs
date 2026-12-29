@@ -6,15 +6,17 @@ import { runInNewContext } from 'node:vm';
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const app = html.match(/<script>([\s\S]*?)<\/script>/)[1];
 
-function makePage(path) {
+function makePage(path, codes = ['US']) {
   let location = new URL(path, 'https://example.invalid');
   const replacements = [], listeners = new Map();
+  let focused = null;
   function element() {
     const classes = new Set(), handlers = new Map();
     return {
       value: '', textContent: '', options: [], style: {}, showModal() { this.open = true; },
-      addEventListener(name, callback) { handlers.set(name, callback); },
-      dispatch(name) { handlers.get(name)(); }, setAttribute() {},
+      addEventListener(name, callback) { handlers.set(name, [...(handlers.get(name) || []), callback]); },
+      dispatch(name, event) { for (const callback of handlers.get(name) || []) callback(event); },
+      focus() { focused = this; }, setAttribute() {},
       append(child) { this.options.push(child); },
       classList: {
         toggle(name, active) { if (active) classes.add(name); else classes.delete(name); },
@@ -25,7 +27,26 @@ function makePage(path) {
   const ids = new Map([...html.matchAll(/\bid="([^"]+)"/g)].map(([, id]) => [id, element()]));
   const row = { code: 'US', name: 'Baseline', nameEn: 'Baseline', currency: 'USD',
     precision: 2, net: 5, cny: 5, fx: 1, method: 'direct', original: 5, originalTax: 'exclusive' };
-  ids.get('dataset').textContent = JSON.stringify({ rows: [row], currencyCount: 1, currencyNames: { USD: 'USD' } });
+  ids.get('dataset').textContent = JSON.stringify({ rows: codes.map(code => ({ ...row, code })), currencyCount: 1, currencyNames: { USD: 'USD' } });
+  // Replacing rendered markup removes its controls, including any focused one.
+  for (const [id, key] of [['rows', 'compare'], ['compare-grid', 'remove']]) {
+    const container = ids.get(id);
+    let markup = '', buttons = [];
+    Object.defineProperty(container, 'innerHTML', {
+      get: () => markup,
+      set(value) {
+        if (buttons.includes(focused)) focused = null;
+        markup = value;
+        buttons = [...value.matchAll(new RegExp('data-' + key + '="([^"]+)"', 'g'))].map(([, code]) => {
+          const button = Object.assign(element(), { dataset: { [key]: code } });
+          button.closest = selector => selector === '[data-' + key + ']' ? button : null;
+          return button;
+        });
+      },
+    });
+    container.querySelectorAll = () => buttons;
+    container.querySelector = selector => buttons.find(b => selector === '[data-' + key + '="' + b.dataset[key] + '"]') || null;
+  }
   ids.get('sort').options = ['asc', 'desc', 'country'].map(value => ({ value }));
   const navMarkup = html.match(/<nav class="nav"[^>]*>([\s\S]*?)<\/nav>/)[1];
   const nav = [...navMarkup.matchAll(/<a\b([^>]*?)href="(#[^"]+)"([^>]*)>/g)].map(([, first, href, last]) => {
@@ -36,6 +57,7 @@ function makePage(path) {
   const canonical = html.match(/<link rel="canonical" href="([^"]+)"/)[1];
   const context = {
     document: {
+      get activeElement() { return focused; },
       getElementById: id => ids.get(id) || null, createElement: element, addEventListener() {},
       querySelector: selector => selector === 'link[rel="canonical"]' ? { href: canonical } : null,
       querySelectorAll: selector => selector === '.nav a' ? nav : [],
@@ -48,9 +70,42 @@ function makePage(path) {
   return {
     active: () => nav.filter(link => link.classList.contains('active')).map(link => link.getAttribute('href')),
     restore(target) { location = new URL(target, location); listeners.get('popstate')(); },
-    location: () => location, replacements, ids,
+    location: () => location, activeControl: () => focused, replacements, ids,
   };
 }
+
+test('focused comparison controls survive rerender, removal and filtering', async t => {
+  const codes = ['US', 'XA', 'XB'];
+  for (const [query, container, key, code, nextContainer, nextKey, nextCode] of [
+    ['', 'rows', 'compare', 'XA', 'rows', 'compare', 'XA'],
+    ['?compare=XA', 'rows', 'compare', 'XA', 'rows', 'compare', 'XA'],
+    ['?compare=US,XA,XB', 'compare-grid', 'remove', 'XA', 'compare-grid', 'remove', 'XB'],
+    ['?compare=US,XA', 'compare-grid', 'remove', 'XA', 'compare-grid', 'remove', 'US'],
+    ['?compare=XA', 'compare-grid', 'remove', 'XA', 'rows', 'compare', 'XA'],
+    ['?q=absent&compare=XA', 'compare-grid', 'remove', 'XA', 'search'],
+    ['?compare=XA,XB', 'compare-clear', null, null, 'rows', 'compare', 'XA'],
+    ['?q=absent&compare=XA', 'compare-clear', null, null, 'search'],
+  ]) {
+    await t.test([query, container, code].join(' ').trim(), () => {
+      const page = makePage('/' + query + '#prices', codes);
+      const control = (id, attr, value) => attr
+        ? page.ids.get(id).querySelector('[data-' + attr + '="' + value + '"]')
+        : page.ids.get(id);
+      const button = control(container, key, code);
+      button.focus();
+      page.ids.get(container).dispatch('click', { target: button });
+      assert.equal(page.activeControl(), control(nextContainer, nextKey, nextCode), [query, container, code].join(' '));
+    });
+  }
+});
+
+test('comparison actions leave focus alone if the button was not focused', () => {
+  const page = makePage('/#prices', ['US', 'XA']);
+  const search = page.ids.get('search'), rows = page.ids.get('rows');
+  search.focus();
+  rows.dispatch('click', { target: rows.querySelector('[data-compare="XA"]') });
+  assert.equal(page.activeControl(), search);
+});
 
 test('direct links highlight the requested section', () => {
   for (const hash of ['#prices', '#storage', '#methodology']) {

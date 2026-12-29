@@ -182,9 +182,15 @@ document.querySelectorAll('[data-tax]').forEach(b=>b.addEventListener('click',()
 $('reset').addEventListener('click',reset);$('empty-reset').addEventListener('click',reset);
 function changePage(n){state.page+=n;render();$('table-title').scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});}
 $('prev').addEventListener('click',()=>changePage(-1));$('next').addEventListener('click',()=>changePage(1));
-$('rows').addEventListener('click',e=>{const button=e.target.closest('[data-compare]');if(!button)return;const code=button.dataset.compare;if(state.compare.includes(code))state.compare=state.compare.filter(c=>c!==code);else if(state.compare.length<4)state.compare.push(code);render();});
-$('compare-grid').addEventListener('click',e=>{const button=e.target.closest('[data-remove]');if(!button)return;state.compare=state.compare.filter(c=>c!==button.dataset.remove);render();});
-$('compare-clear').addEventListener('click',()=>{state.compare=[];render();});
+function renderCompareAction(button, nextFocus){
+ const restoreFocus=document.activeElement===button;
+ render();
+ if(restoreFocus)nextFocus()?.focus();
+}
+function visibleToggle(code){return $('rows').querySelector('[data-compare="'+code+'"]');}
+$('rows').addEventListener('click',e=>{const button=e.target.closest('[data-compare]');if(!button)return;const code=button.dataset.compare;if(state.compare.includes(code))state.compare=state.compare.filter(c=>c!==code);else if(state.compare.length<4)state.compare.push(code);renderCompareAction(button,()=>visibleToggle(code));});
+$('compare-grid').addEventListener('click',e=>{const button=e.target.closest('[data-remove]');if(!button)return;const code=button.dataset.remove,index=state.compare.indexOf(code);state.compare=state.compare.filter(c=>c!==code);renderCompareAction(button,()=>$('compare-grid').querySelectorAll('[data-remove]')[Math.min(index,state.compare.length-1)]||visibleToggle(code)||$('search'));});
+$('compare-clear').addEventListener('click',()=>{const codes=state.compare;state.compare=[];renderCompareAction($('compare-clear'),()=>codes.map(visibleToggle).find(Boolean)||$('search'));});
 $('share').addEventListener('click',()=>{
  const published=document.querySelector('link[rel="canonical"]').href;
  $('share-url').value=viewURL(published).href;
