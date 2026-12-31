@@ -43,6 +43,6 @@ python3 -m http.server --bind 127.0.0.1 8877
 
 ## 发布
 
-GitHub Pages 从 `codex/publish` 分支的根目录发布。
+GitHub Pages 从 `codex/publish` 分支的根目录发布。[完整静态价格表](https://majiayu000.github.io/chatgpt-pro-max-pricing/snapshot.html) 可在不执行 JavaScript 的情况下查看每个地区的金额、税费口径及官方配置来源。更新 `index.html` 内嵌价格数据后，运行 `node scripts/build-snapshot.mjs` 和 `node --test tests/*.test.mjs`，将重新生成的 `snapshot.html` 一起提交。
 
 独立数据整理，非 OpenAI 官方网站。UI 参考本地 model-chronicle 项目。
