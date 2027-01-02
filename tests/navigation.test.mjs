@@ -8,12 +8,14 @@ const app = html.match(/<script>([\s\S]*?)<\/script>/)[1];
 
 function makePage(path, codes = ['US']) {
   let location = new URL(path, 'https://example.invalid');
-  const replacements = [], listeners = new Map();
+  const replacements = [], listeners = new Map(), documentListeners = new Map(), scrolls = [];
   let focused = null;
   function element() {
     const classes = new Set(), handlers = new Map();
     return {
-      value: '', textContent: '', options: [], style: {}, showModal() { this.open = true; },
+      value: '', textContent: '', options: [], style: {},
+      showModal() { this.open = true; }, close() { this.open = false; },
+      closest() { return null; }, scrollIntoView() { scrolls.push(this); },
       addEventListener(name, callback) { handlers.set(name, [...(handlers.get(name) || []), callback]); },
       dispatch(name, event) { for (const callback of handlers.get(name) || []) callback(event); },
       focus() { focused = this; }, setAttribute() {},
@@ -58,19 +60,26 @@ function makePage(path, codes = ['US']) {
   const context = {
     document: {
       get activeElement() { return focused; },
-      getElementById: id => ids.get(id) || null, createElement: element, addEventListener() {},
+      getElementById: id => ids.get(id) || null, createElement: element,
+      addEventListener: (name, callback) => documentListeners.set(name, callback),
       querySelector: selector => selector === 'link[rel="canonical"]' ? { href: canonical } : null,
       querySelectorAll: selector => selector === '.nav a' ? nav : [],
     },
     window: { addEventListener: (name, callback) => listeners.set(name, callback) },
     get location() { return location; }, URL, URLSearchParams,
+    matchMedia: () => ({ matches: true }),
     history: { replaceState(_state, _title, url) { replacements.push(String(url)); location = new URL(url); } },
   };
   runInNewContext(app, context);
   return {
     active: () => nav.filter(link => link.classList.contains('active')).map(link => link.getAttribute('href')),
     restore(target) { location = new URL(target, location); listeners.get('popstate')(); },
-    location: () => location, activeControl: () => focused, replacements, ids,
+    location: () => location, activeControl: () => focused, replacements, ids, scrolls,
+    pressKey(key) {
+      let prevented = false;
+      documentListeners.get('keydown')({ key, target: focused, preventDefault() { prevented = true; } });
+      return prevented;
+    },
   };
 }
 
@@ -173,4 +182,40 @@ test('sharing a local preview uses the published snapshot and keeps the selected
     assert.equal(restored.ids.get('result-count').textContent, '1 个结果');
     assert.equal(restored.ids.get('compare-title').textContent, '地区对比 · 1 / 4');
   }
+});
+
+test('open modal controls do not activate or scroll to background section shortcuts', async t => {
+  for (const [dialogId, buttonId] of [
+    ['share-dialog', 'copy-share'], ['share-dialog', 'close-share'],
+    ['detail-dialog', 'close-dialog'],
+  ]) {
+    for (const key of ['1', '2', '3']) {
+      await t.test(dialogId + ' ' + buttonId + ' ' + key, () => {
+        const page = makePage('/#prices');
+        if (dialogId === 'share-dialog') page.ids.get('share').dispatch('click');
+        else page.ids.get(dialogId).showModal();
+        assert.equal(page.ids.get(dialogId).open, true);
+        const button = page.ids.get(buttonId);
+        button.focus();
+        assert.equal(page.pressKey(key), false);
+        assert.deepEqual(page.active(), ['#prices']);
+        assert.deepEqual(page.scrolls, []);
+        assert.equal(page.activeControl(), button);
+      });
+    }
+  }
+});
+
+test('section shortcuts resume after the share dialog closes', () => {
+  const page = makePage('/#prices');
+  page.ids.get('share').dispatch('click');
+  page.ids.get('close-share').dispatch('click');
+  assert.equal(page.ids.get('share-dialog').open, false);
+  page.ids.get('share').focus();
+  for (const [key, section] of [['2', 'storage'], ['3', 'methodology'], ['1', 'prices']]) {
+    assert.equal(page.pressKey(key), true);
+    assert.deepEqual(page.active(), ['#' + section]);
+    assert.equal(page.scrolls.at(-1), page.ids.get(section));
+  }
+  assert.equal(page.scrolls.length, 3);
 });
