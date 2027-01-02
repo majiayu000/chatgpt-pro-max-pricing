@@ -217,7 +217,7 @@ $('export').addEventListener('click',()=>{
  const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='ProMax-人民币'+(state.tax==='net'?'不含税':'接口原价')+'-'+filtered.length+'地区-2026-09-26.csv';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);toast('已导出 '+filtered.length+' 个地区的'+(state.tax==='net'?'不含税':'原价')+'数据');
 });
 const navItems=[...document.querySelectorAll('.nav a')];function activateNav(href){navItems.forEach(a=>a.classList.toggle('active',a.getAttribute('href')===href));}document.querySelectorAll('a[href="#prices"],a[href="#storage"],a[href="#methodology"]').forEach(a=>a.addEventListener('click',()=>activateNav(a.getAttribute('href'))));
-document.addEventListener('keydown',e=>{if(dialog.open||e.altKey||e.ctrlKey||e.metaKey||e.target.closest('input,select,textarea,[contenteditable]'))return;if(['1','2','3'].includes(e.key)){e.preventDefault();const section={'1':'prices','2':'storage','3':'methodology'}[e.key];activateNav('#'+section);document.getElementById(section).scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});}});
+document.addEventListener('keydown',e=>{if(dialog.open||shareDialog.open||e.altKey||e.ctrlKey||e.metaKey||e.target.closest('input,select,textarea,[contenteditable]'))return;if(['1','2','3'].includes(e.key)){e.preventDefault();const section={'1':'prices','2':'storage','3':'methodology'}[e.key];activateNav('#'+section);document.getElementById(section).scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});}});
 function restoreView(syncURL){
  readViewFromURL();render(syncURL);
  const hash=location.hash;
